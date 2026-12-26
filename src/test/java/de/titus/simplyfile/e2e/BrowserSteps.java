@@ -1,6 +1,6 @@
 package de.titus.simplyfile.e2e;
 
-import de.titus.simplyfile.storage.file.FileDTO;
+import de.titus.simplyfile.database.dtos.FileDTO;
 import io.cucumber.java.AfterAll;
 import io.cucumber.java.Before;
 import io.cucumber.java.en.Given;

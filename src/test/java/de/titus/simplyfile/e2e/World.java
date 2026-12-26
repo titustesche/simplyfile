@@ -1,7 +1,7 @@
 package de.titus.simplyfile.e2e;
 
 import de.titus.simplyfile.database.FileRepository;
-import de.titus.simplyfile.storage.file.FileDTO;
+import de.titus.simplyfile.database.dtos.FileDTO;
 import io.cucumber.java.Before;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -55,6 +55,10 @@ public class World {
 
     /** Uploads over the API. Returns the created file, or nothing if the backend rejected it. */
     FileDTO upload(String filename, String type, byte[] content, ResponseRecorder recorder) {
+        return upload(filename, type, content, List.of(), recorder);
+    }
+
+    FileDTO upload(String filename, String type, byte[] content, List<String> tags, ResponseRecorder recorder) {
         HttpHeaders partHeaders = new HttpHeaders();
         partHeaders.setContentType(MediaType.parseMediaType(type));
 
@@ -65,6 +69,7 @@ public class World {
                 return filename;
             }
         }, partHeaders));
+        tags.forEach(tag -> body.add("tags", tag));
 
         FileDTO uploaded = client().post()
                 .uri("/file/upload")

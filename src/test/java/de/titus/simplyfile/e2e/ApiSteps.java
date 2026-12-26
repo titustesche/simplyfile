@@ -1,6 +1,6 @@
 package de.titus.simplyfile.e2e;
 
-import de.titus.simplyfile.storage.file.FileDTO;
+import de.titus.simplyfile.database.dtos.FileDTO;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,6 +49,13 @@ public class ApiSteps {
     @When("the client uploads {string} of type {string} with content {string}")
     public void clientUploads(String filename, String type, String content) {
         uploaded = world.upload(filename, type, content.getBytes(StandardCharsets.UTF_8), this::record);
+    }
+
+    @When("the client uploads {string} of type {string} with content {string} and the tags {string}")
+    public void clientUploadsWithTags(String filename, String type, String content, String tags) {
+        uploaded = world.upload(
+                filename, type, content.getBytes(StandardCharsets.UTF_8), List.of(tags.split(",\\s*")), this::record
+        );
     }
 
     @When("the client lists the files")

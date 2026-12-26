@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+    <div th:if="${user != null}">
+        <p>Welcome, <span th:text="${user.name}"></span>!</p>
+        <p th:text="${user.email}"></p>
+        <p th:text="${user.id}"></p>
+    </div>
+</body>
+</html>

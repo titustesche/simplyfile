@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -41,6 +42,12 @@ public class FileSteps {
     @Then("the database no longer contains {string}")
     public void databaseNoLongerContains(String filename) {
         assertFalse(world.repository.existsById(world.file(filename).id()));
+    }
+
+    @Then("the database stores the tags {string} for {string}")
+    public void databaseStoresTags(String tags, String filename) {
+        List<String> stored = world.repository.findById(world.file(filename).id()).orElseThrow().getTags();
+        assertEquals(List.of(tags.split(",\\s*")), stored);
     }
 
     @Then("the storage contains {int} object(s)")
