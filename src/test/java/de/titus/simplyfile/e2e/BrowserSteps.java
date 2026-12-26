@@ -45,6 +45,14 @@ public class BrowserSteps {
         wait = new WebDriverWait(driver, Duration.ofSeconds(10));
         TempDirectories.clear(Browser.DOWNLOADS);
         TempDirectories.clear(LOCAL_FILES);
+        logIn();
+    }
+
+    // The real login, FakeAuth0 only skips the password and sends the browser straight back
+    private void logIn() {
+        driver.manage().deleteAllCookies();
+        driver.get(world.baseUrl() + "/oauth2/authorization/okta");
+        wait.until(ExpectedConditions.urlContains(world.baseUrl() + "/"));
     }
 
     @AfterAll
