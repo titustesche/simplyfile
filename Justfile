@@ -20,4 +20,7 @@ dependencies:
 
 # dump dependencies updates to updates.txt
 updates:
-  mvn versions:display-dependency-updates > updates.txt    
+  mvn versions:display-dependency-updates > updates.txt
+
+reset-users:
+    docker compose exec postgres psql -U simplyfile -d simplyfile -c 'DROP TABLE "users" CASCADE;' &> /dev/null && echo "=== Users cleared ===" || echo "Users could not be cleared, maybe they are already gone?"

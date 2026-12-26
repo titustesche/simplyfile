@@ -41,3 +41,8 @@ build/
 /SOUL.md
 /IDENTITY.md
 /AGENTS.md
+/grafana/
+.env
+/storage/
+graft/
+__pycache__/

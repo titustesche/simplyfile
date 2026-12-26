@@ -1,39 +1,46 @@
 package de.titus.simplyfile.storage.file;
 
 import de.titus.simplyfile.database.FileRepository;
+import de.titus.simplyfile.database.UserRepository;
+import de.titus.simplyfile.database.dtos.FileDTO;
 import de.titus.simplyfile.database.models.FileModel;
+import de.titus.simplyfile.database.models.UserModel;
 import de.titus.simplyfile.storage.StorageService;
 import org.springframework.core.io.Resource;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.BufferedInputStream;
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.security.MessageDigest;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class FileService {
 
+    private final UserRepository userRepository;
     private final FileRepository repository;
     private final StorageService storage;
 
     public FileService(
-            FileRepository repository,
+            UserRepository userRepository,
+            FileRepository fileRepository,
             StorageService storage
     ) {
-        this.repository = repository;
+        this.userRepository = userRepository;
+        this.repository = fileRepository;
         this.storage = storage;
     }
 
-    public FileDTO upload(MultipartFile file) {
-        if (file.isEmpty()) {
-            throw new IllegalArgumentException("File is empty");
-        }
+    public FileDTO upload(MultipartFile file, List<String> tags, OidcUser user) {
+        if (file.isEmpty()) throw new IllegalArgumentException("File is empty");
+        if (tags == null) tags = List.of();
+
+        UserModel userModel = userRepository.findById(user.getSubject())
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
         try {
             String storageKey = storage.store(file);
@@ -49,7 +56,9 @@ public class FileService {
                     sha256,
                     storageKey,
                     file.getContentType(),
-                    file.getSize()
+                    file.getSize(),
+                    tags,
+                    userModel
             );
 
             repository.save(fileModel);
@@ -60,7 +69,12 @@ public class FileService {
                     fileModel.getSha256(),
                     fileModel.getPath(),
                     fileModel.getType(),
-                    fileModel.getSize()
+                    fileModel.getSize(),
+                    fileModel.getOwner().toDTO(),
+                    fileModel.getSharedWith()
+                            .stream()
+                            .map(UserModel::toDTO)
+                            .collect(Collectors.toList())
             );
         }
 

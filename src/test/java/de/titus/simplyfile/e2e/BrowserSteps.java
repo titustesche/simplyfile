@@ -1,6 +1,6 @@
 package de.titus.simplyfile.e2e;
 
-import de.titus.simplyfile.storage.file.FileDTO;
+import de.titus.simplyfile.database.dtos.FileDTO;
 import io.cucumber.java.AfterAll;
 import io.cucumber.java.Before;
 import io.cucumber.java.en.Given;
@@ -45,6 +45,14 @@ public class BrowserSteps {
         wait = new WebDriverWait(driver, Duration.ofSeconds(10));
         TempDirectories.clear(Browser.DOWNLOADS);
         TempDirectories.clear(LOCAL_FILES);
+        logIn();
+    }
+
+    // The real login, FakeAuth0 only skips the password and sends the browser straight back
+    private void logIn() {
+        driver.manage().deleteAllCookies();
+        driver.get(world.baseUrl() + "/oauth2/authorization/okta");
+        wait.until(ExpectedConditions.urlContains(world.baseUrl() + "/"));
     }
 
     @AfterAll

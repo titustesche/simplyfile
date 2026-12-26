@@ -1,11 +1,10 @@
 services:
   app:
+    container_name: simplyfile
     build:
       context: .
       dockerfile: Dockerfile
     image: simplyfile-app:latest
-    ports:
-      - "9091:8080"
     depends_on:
       - postgres
       - redis
@@ -16,6 +15,11 @@ services:
         SPRING_REDIS_HOST: redis
         SPRING_REDIS_PORT: 6379
         SPRING_REDIS_PASSWORD: 123456
+        SERVER_FORWARD_HEADERS_STRATEGY: native
+        OKTA_OAUTH2_CLIENT_SECRET: ${OKTA_OAUTH2_CLIENT_SECRET:?set it in .env}
+    networks:
+      - simplyfile-network
+      #- proxy
 
   postgres:
     image: postgres:12.2
@@ -24,21 +28,25 @@ services:
       POSTGRES_USER: simplyfile
       POSTGRES_DB: simplyfile
 
-    ports:
-      - "5432:5432"
-
     volumes:
       - postgres-data:/var/lib/postgresql/data
+
+    networks:
+      - simplyfile-network
 
   redis:
     image: redis:6.0.6
     environment:
       REDIS_PASSWORD: 123456
-    ports:
-      - "6379:6379"
+
+    networks:
+      - simplyfile-network
 
 volumes:
   postgres-data:
 
 networks:
-    simplyfile_network:
+  simplyfile-network:
+    name: simplyfile-network
+  #proxy:
+  #  external: true

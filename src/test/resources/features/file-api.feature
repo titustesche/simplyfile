@@ -15,6 +15,11 @@ Feature: File API
     And the storage contains 1 object
     And the stored object has the content "hello world"
 
+  Scenario: Uploading with tags stores the tags
+    When the client uploads "tagged.txt" of type "text/plain" with content "hello world" and the tags "docs, draft"
+    Then the response status is 200
+    And the database stores the tags "docs, draft" for "tagged.txt"
+
   Scenario: Without uploads the file list is empty
     When the client lists the files
     Then the response status is 200

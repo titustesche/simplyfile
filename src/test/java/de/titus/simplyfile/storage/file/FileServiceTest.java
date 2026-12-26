@@ -1,7 +1,10 @@
 package de.titus.simplyfile.storage.file;
 
 import de.titus.simplyfile.database.FileRepository;
+import de.titus.simplyfile.database.UserRepository;
+import de.titus.simplyfile.database.dtos.FileDTO;
 import de.titus.simplyfile.database.models.FileModel;
+import de.titus.simplyfile.database.models.UserModel;
 import de.titus.simplyfile.storage.StorageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -9,6 +12,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
 import java.io.IOException;
 import java.security.MessageDigest;
@@ -24,15 +28,22 @@ import static org.mockito.Mockito.*;
 
 class FileServiceTest {
 
-    private FileRepository repository;
+    private FileRepository fileRepository;
     private StorageService storage;
     private FileService fileService;
+    private OidcUser user;
+    private UserModel owner;
 
     @BeforeEach
     void setUp() {
-        repository = mock(FileRepository.class);
+        UserRepository userRepository = mock(UserRepository.class);
+        fileRepository = mock(FileRepository.class);
         storage = mock(StorageService.class);
-        fileService = new FileService(repository, storage);
+        fileService = new FileService(userRepository, fileRepository, storage);
+        user = mock(OidcUser.class);
+        when(user.getSubject()).thenReturn("auth0|max");
+        owner = new UserModel("auth0|max", "Max", "max@mustermann.de");
+        when(userRepository.findById("auth0|max")).thenReturn(Optional.of(owner));
     }
 
     @Test
@@ -45,9 +56,9 @@ class FileServiceTest {
         );
 
         when(storage.store(file)).thenReturn("storage-key");
-        when(repository.save(any(FileModel.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(fileRepository.save(any(FileModel.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        FileDTO dto = fileService.upload(file);
+        FileDTO dto = fileService.upload(file, List.of("docs", "draft"), user);
 
         assertNotNull(dto);
         assertEquals("hello.txt", dto.filename());
@@ -62,12 +73,33 @@ class FileServiceTest {
         verify(storage).store(file);
 
         ArgumentCaptor<FileModel> saved = ArgumentCaptor.forClass(FileModel.class);
-        verify(repository).save(saved.capture());
+        verify(fileRepository).save(saved.capture());
         assertEquals("hello.txt", saved.getValue().getName());
         assertEquals("storage-key", saved.getValue().getPath());
         assertEquals("text/plain", saved.getValue().getType());
         assertEquals(11L, saved.getValue().getSize());
         assertEquals(dto.sha256(), saved.getValue().getSha256());
+        assertEquals(List.of("docs", "draft"), saved.getValue().getTags());
+        assertSame(owner, saved.getValue().getOwner());
+        assertEquals(owner.toDTO(), dto.owner());
+    }
+
+    @Test
+    void uploadWithoutTagsStoresEmptyTagList() throws IOException {
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "hello.txt",
+                "text/plain",
+                "hello world".getBytes()
+        );
+
+        when(storage.store(file)).thenReturn("storage-key");
+
+        fileService.upload(file, null, user);
+
+        ArgumentCaptor<FileModel> saved = ArgumentCaptor.forClass(FileModel.class);
+        verify(fileRepository).save(saved.capture());
+        assertEquals(List.of(), saved.getValue().getTags());
     }
 
     @Test
@@ -79,10 +111,10 @@ class FileServiceTest {
                 new byte[0]
         );
 
-        assertThrows(IllegalArgumentException.class, () -> fileService.upload(file));
+        assertThrows(IllegalArgumentException.class, () -> fileService.upload(file, List.of(), user));
 
         verify(storage, never()).store(any());
-        verify(repository, never()).save(any());
+        verify(fileRepository, never()).save(any());
     }
 
     @Test
@@ -96,10 +128,10 @@ class FileServiceTest {
 
         when(storage.store(file)).thenThrow(new IOException("disk full"));
 
-        RuntimeException exception = assertThrows(RuntimeException.class, () -> fileService.upload(file));
+        RuntimeException exception = assertThrows(RuntimeException.class, () -> fileService.upload(file, List.of(), user));
         assertTrue(exception.getMessage().contains("Could not store file"));
 
-        verify(repository, never()).save(any());
+        verify(fileRepository, never()).save(any());
     }
 
     @Test
@@ -112,9 +144,9 @@ class FileServiceTest {
         );
 
         when(storage.store(file)).thenReturn("storage-key");
-        when(repository.save(any(FileModel.class))).thenThrow(new IllegalStateException("database down"));
+        when(fileRepository.save(any(FileModel.class))).thenThrow(new IllegalStateException("database down"));
 
-        RuntimeException exception = assertThrows(RuntimeException.class, () -> fileService.upload(file));
+        RuntimeException exception = assertThrows(RuntimeException.class, () -> fileService.upload(file, List.of(), user));
         assertTrue(exception.getMessage().contains("Could not store file"));
     }
 
@@ -136,7 +168,7 @@ class FileServiceTest {
         UUID id = UUID.randomUUID();
         FileModel model = new FileModel("name.txt", "sha", "path", "text/plain", 4L);
 
-        when(repository.findById(id)).thenReturn(Optional.of(model));
+        when(fileRepository.findById(id)).thenReturn(Optional.of(model));
 
         assertSame(model, fileService.get(id));
     }
@@ -145,7 +177,7 @@ class FileServiceTest {
     void getThrowsWhenNotFound() {
         UUID id = UUID.randomUUID();
 
-        when(repository.findById(id)).thenReturn(Optional.empty());
+        when(fileRepository.findById(id)).thenReturn(Optional.empty());
 
         RuntimeException exception = assertThrows(RuntimeException.class, () -> fileService.get(id));
         assertEquals("File not found", exception.getMessage());
@@ -158,7 +190,7 @@ class FileServiceTest {
                 new FileModel("b.txt", "sha-b", "path-b", "text/plain", 2L)
         );
 
-        when(repository.findAll()).thenReturn(models);
+        when(fileRepository.findAll()).thenReturn(models);
 
         assertEquals(models, fileService.getAll());
     }
@@ -170,6 +202,6 @@ class FileServiceTest {
         fileService.delete(model);
 
         verify(storage).delete("storage-key");
-        verify(repository).delete(model);
+        verify(fileRepository).delete(model);
     }
 }

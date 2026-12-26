@@ -1,3 +1,8 @@
+function csrfToken() {
+    const cookie = document.cookie.split(';').find(row => row.startsWith('XSRF-TOKEN='));
+    return cookie ? cookie.split('=')[1] : null;
+}
+
 export class API_ADAPTER {
     // Frontend and backend are served by the same Spring Boot app
     static API_HTTP_URL = window.location.origin;
@@ -5,6 +10,9 @@ export class API_ADAPTER {
     static async ensureBackendConnection() {
         return await fetch(`${API_ADAPTER.API_HTTP_URL}/status`, {
             method: "GET",
+            headers: {
+                "X-XSRF-TOKEN": csrfToken(),
+            },
         })
             .then(response => {
                 return response.ok;
@@ -17,6 +25,7 @@ export class API_ADAPTER {
             method: "GET",
             headers: {
                 "Content-Type": "application/json",
+                "X-XSRF-TOKEN": csrfToken(),
             },
         })
             .then(response => {
@@ -31,6 +40,9 @@ export class API_ADAPTER {
     static deleteFile(fileId) {
         return fetch(`${API_ADAPTER.API_HTTP_URL}/file/${fileId}`, {
             method: "DELETE",
+            headers: {
+                "X-XSRF-TOKEN": csrfToken(),
+            },
         })
             .then(response => {
                 if (!response.ok) throw new Error(response.statusText);
@@ -40,6 +52,9 @@ export class API_ADAPTER {
     static getFileContent(fileId) {
         return fetch(`${API_ADAPTER.API_HTTP_URL}/file/${fileId}/download`, {
             method: "GET",
+            headers: {
+                "X-XSRF-TOKEN": csrfToken(),
+            },
         })
             .then(response => {
                 if (!response.ok) throw new Error(response.statusText);
@@ -57,6 +72,7 @@ export class API_ADAPTER {
 
             request.open("POST", `${API_ADAPTER.API_HTTP_URL}/file/upload`);
             request.responseType = "json";
+            request.setRequestHeader("X-XSRF-TOKEN", csrfToken());
 
             request.upload.addEventListener("progress", (e) => {
                 if (e.lengthComputable && onProgress) onProgress(e.loaded, e.total);

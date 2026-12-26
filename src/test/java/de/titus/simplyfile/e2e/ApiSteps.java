@@ -1,6 +1,7 @@
 package de.titus.simplyfile.e2e;
 
-import de.titus.simplyfile.storage.file.FileDTO;
+import de.titus.simplyfile.database.dtos.FileDTO;
+import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,6 +10,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
+import org.springframework.web.client.RestClient;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -34,6 +36,41 @@ public class ApiSteps {
     private FileDTO uploaded;
     private List<FileDTO> listed;
 
+    //region Login
+
+    @Given("the client is not logged in")
+    public void clientIsNotLoggedIn() {
+        world.logOut();
+    }
+
+    @When("Erika logs in")
+    public void erikaLogsIn() {
+        world.logIn(FakeAuth0.ERIKA);
+    }
+
+    @When("Max logs in")
+    public void maxLogsIn() {
+        world.logIn(FakeAuth0.MAX);
+    }
+
+    @When("the client deletes {string} without a CSRF token")
+    public void clientDeletesWithoutCsrfToken(String filename) {
+        request(world.clientWithoutCsrfToken(), HttpMethod.DELETE, "/file/" + world.file(filename).id());
+    }
+
+    @Then("the client is sent to the login")
+    public void clientIsSentToTheLogin() {
+        assertEquals(302, status.value());
+        assertTrue(headers.getLocation().getPath().startsWith("/oauth2/authorization/"),
+                "Redirected to " + headers.getLocation());
+    }
+
+    @Then("the owner of the uploaded file is {string}")
+    public void ownerOfUploadedFileIs(String email) {
+        assertEquals(email, uploaded.owner().email());
+    }
+
+    //endregion
     //region Requests
 
     @When("the client requests {string}")
@@ -49,6 +86,13 @@ public class ApiSteps {
     @When("the client uploads {string} of type {string} with content {string}")
     public void clientUploads(String filename, String type, String content) {
         uploaded = world.upload(filename, type, content.getBytes(StandardCharsets.UTF_8), this::record);
+    }
+
+    @When("the client uploads {string} of type {string} with content {string} and the tags {string}")
+    public void clientUploadsWithTags(String filename, String type, String content, String tags) {
+        uploaded = world.upload(
+                filename, type, content.getBytes(StandardCharsets.UTF_8), List.of(tags.split(",\\s*")), this::record
+        );
     }
 
     @When("the client lists the files")
@@ -169,7 +213,11 @@ public class ApiSteps {
     //endregion
 
     private void request(HttpMethod method, String path) {
-        world.client().method(method)
+        request(world.client(), method, path);
+    }
+
+    private void request(RestClient client, HttpMethod method, String path) {
+        client.method(method)
                 .uri(path)
                 .exchange((request, response) -> {
                     record(response.getStatusCode(), response.getHeaders(), response.getBody().readAllBytes());
