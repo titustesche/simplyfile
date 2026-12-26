@@ -1,0 +1,19 @@
+image:
+  repository: harbor.tesche.me/apps/simplyfile
+  # Written by the deploy job in .github/workflows/ci-cd.yml, do not edit by hand
+  tag: "none"
+
+host: simplyfile.tesche.me
+
+storage:
+  size: 50Gi # not enforced by k3s' local-path storage
+
+postgres:
+  image: postgres:17.12-alpine
+  size: 5Gi
+  # Secret with the key "password", created once by hand in the cluster
+  existingSecret: simplyfile-db
+
+oidc:
+  # Secret with the key "client-secret" (Auth0), created once by hand in the cluster
+  existingSecret: simplyfile-oidc

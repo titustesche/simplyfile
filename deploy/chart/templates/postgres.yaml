@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: simplyfile-postgres
+spec:
+  serviceName: simplyfile-postgres
+  replicas: 1
+  selector:
+    matchLabels: { app: simplyfile-postgres }
+  template:
+    metadata:
+      labels: { app: simplyfile-postgres }
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: postgres
+          image: {{ .Values.postgres.image }}
+          env:
+            - name: POSTGRES_DB
+              value: simplyfile
+            - name: POSTGRES_USER
+              value: simplyfile
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.postgres.existingSecret }}
+                  key: password
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - name: postgres
+              containerPort: 5432
+          readinessProbe:
+            exec:
+              command: [pg_isready, -U, simplyfile, -d, simplyfile]
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: {{ .Values.postgres.size }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: simplyfile-postgres
+spec:
+  clusterIP: None
+  selector: { app: simplyfile-postgres }
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres

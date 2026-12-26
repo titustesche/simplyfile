@@ -1,0 +1,126 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: simplyfile
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # never two instances on the same storage
+  selector:
+    matchLabels: { app: simplyfile }
+  template:
+    metadata:
+      labels: { app: simplyfile }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: simplyfile
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          env:
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:postgresql://simplyfile-postgres:5432/simplyfile
+            - name: SPRING_DATASOURCE_USERNAME
+              value: simplyfile
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.postgres.existingSecret }}
+                  key: password
+            - name: STORAGE_PATH
+              value: /data/storage
+            - name: SERVER_FORWARD_HEADERS_STRATEGY
+              value: native
+            # Only needed once the Auth0 login is merged
+            - name: OKTA_OAUTH2_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.oidc.existingSecret }}
+                  key: client-secret
+                  optional: true
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 5
+            failureThreshold: 36 # up to 3 minutes
+          readinessProbe:
+            httpGet: { path: /, port: http }
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 512Mi }
+            limits: { memory: 1536Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: storage
+              mountPath: /data
+      volumes:
+        - name: storage
+          persistentVolumeClaim:
+            claimName: simplyfile-storage
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: simplyfile-storage
+  annotations:
+    # Uploaded files: Argo CD must never delete this volume
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: {{ .Values.storage.size }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: simplyfile
+spec:
+  selector: { app: simplyfile }
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: simplyfile
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: "{{ .Release.Namespace }}-simplyfile-https@kubernetescrd"
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: {{ .Values.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: simplyfile
+                port: { name: http }
+---
+# TLS ends at Nginx Proxy Manager, so Traefik only sees http. Without this the
+# app would build http:// login redirects, which Auth0 rejects.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: simplyfile-https
+spec:
+  headers:
+    customRequestHeaders:
+      X-Forwarded-Proto: https
+      X-Forwarded-Port: "443"

@@ -1,0 +1,4 @@
+apiVersion: v2
+name: simplyfile
+description: Simplyfile with its Postgres database
+version: 0.1.0

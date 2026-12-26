@@ -201,3 +201,68 @@ jobs:
               -H "Content-Type: application/json" \
               --data-binary @- \
               "$WEBHOOK_URL"
+
+  # Only on master: push the image to Harbor and record its tag in the Helm chart.
+  # Argo CD watches the chart and rolls the new version out.
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: deploy-master
+      cancel-in-progress: false
+    env:
+      IMAGE: harbor.tesche.me/apps/simplyfile
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download the tested JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: simplyfile
+          path: target
+
+      - name: Log in to Harbor
+        uses: docker/login-action@v4
+        with:
+          registry: harbor.tesche.me
+          username: ${{ secrets.HARBOR_USERNAME }}
+          password: ${{ secrets.HARBOR_PASSWORD }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+
+      - name: Set the new image tag in the chart
+        run: |
+          values=deploy/chart/values.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          for attempt in 1 2 3; do
+            git fetch origin master
+            git reset --hard origin/master
+
+            # A slower, older run must not roll back a newer deployment
+            current=$(sed -nE 's/^  tag: "(.*)"$/\1/p' "$values")
+            if [ "$current" != "none" ] && git merge-base --is-ancestor "$GITHUB_SHA" "$current"; then
+              echo "This or a newer version ($current) is already deployed."
+              exit 0
+            fi
+
+            sed -i -E "s/^  tag: \".*\"$/  tag: \"$GITHUB_SHA\"/" "$values"
+            git commit -m "deploy: ${GITHUB_SHA:0:7} [skip ci]" -- "$values"
+            if git push origin HEAD:master; then exit 0; fi
+          done
+          echo "::error::Could not push the new image tag"
+          exit 1
