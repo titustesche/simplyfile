@@ -1,7 +1,7 @@
 image:
   repository: harbor.tesche.me/apps/simplyfile
   # Written by the deploy job in .github/workflows/ci-cd.yml, do not edit by hand
-  tag: "f9965a8bf3471e5ea34ac81a2e477144587bcf71"
+  tag: "9179ddf79ca1e91c3404989e0f91117be292eb40"
 
 host: simplyfile.tesche.me
 
